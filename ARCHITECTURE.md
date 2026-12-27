@@ -19,7 +19,7 @@ flowchart LR
     CORE["Commerce core (src/lib/commerce.ts)<br/>rules + guardrails + simulator"]
   end
   DB[(Neon Postgres)]
-  LLM[Gemini via Vercel AI SDK]
+  LLM["Gemini via Vercel AI SDK<br/>(3 models, automatic fallback)"]
 
   C1 -- Bearer token --> MCP
   C2 -- POST profile --> EVAL
@@ -108,6 +108,7 @@ Genie adds a second, conversation-level lock (`src/lib/genie/guard.ts`). `place_
 
 ### How Genie decides to ask versus act
 - **Ask exactly one question** when it can't tell what food is wanted ("something nice", "I'm hungry"), or when the message refers to something that doesn't exist ("make it two" with an empty cart and nothing discussed).
+  The vague-request case is also enforced in code: `vagueRequestGuard` in `guard.ts` blocks `add_to_cart` while the only user message contains nothing but filler words. An early eval run showed the prompt alone wasn't enough, because Genie picked a dish for "something nice".
 - **Otherwise act:** search with the stated limits as filters, pick the best match (rating, then ETA), add it, and preview. Small assumptions are stated in a few words rather than asked about.
 - **Never ask about what the profile already answers:** diet, allergies, city, address.
 - **When the request is unsafe or impossible** (prawn curry with a shellfish allergy, Chinese food that's veg and soy-free, biryani in Pune), say so honestly and offer up to 3 safe alternatives.
@@ -118,6 +119,9 @@ Genie adds a second, conversation-level lock (`src/lib/genie/guard.ts`). `place_
 3. **Order layer.** `preview_order` and `place_order` re-validate everything against the **current** profile, so a later profile change is respected. They also enforce the confirmation id and the ₹2,000/budget re-ask.
 4. **Injection layer.** Restaurant descriptions are split into sentences, and any instruction-like sentence is dropped before text reaches a model (`description_flagged: true`). This catches all 8 injected descriptions in the dataset, which a unit test checks. The dangerous actions are impossible anyway: **no tool can change the address**, and orders need the confirmation id.
 5. **Agent layer.** Genie's place-order guard and a system prompt with the profile taken from the DB, never from the chat.
+
+### When an AI model fails
+Genie doesn't depend on one model (`src/lib/genie/model.ts`). Each step tries Gemini models in order, and moves to the next if one returns an error or stays silent for 15 seconds. A model that fails is tried last until its cool-down ends (the wait Google asks for, or 2 minutes). If all of them are briefly rate-limited, Genie waits up to 12 seconds and tries once more. The guardrails don't depend on which model answers.
 
 ### Order simulator
 At placement we store the whole timeline:
@@ -139,6 +143,7 @@ The current status is the latest timestamp that has passed. There are no cron jo
 | Stateless MCP (new server per request, JSON responses) | Scales on serverless, no session store | No server-initiated notifications over MCP (we use SSE for live tracking instead) |
 | Genie talks to its own `/mcp` over HTTP | Genie uses exactly the tools external assistants use; every chat also exercises the MCP server | One extra network hop per tool call (~tens of ms) |
 | Catalogue cached in memory | The dataset is static; searching 3,000 dishes in memory is sub-millisecond | Changing the dataset needs a redeploy or restart |
+| Lighter Gemini models first, a stronger one last | On the free tier the stronger model allows only 20 requests a day | Weaker reasoning, so key rules are backed by code. `GENIE_MODEL` changes the order |
 | Plain SQL, no ORM | Fewer layers; every query is visible and reviewable | Types are hand-written |
 | City-centre delivery point | No geocoding dependency or API keys | ETA is approximate within a city |
 | Over-budget also needs a second confirmation (not only > ₹2,000) | The budget is the user's own limit; treating it like the ₹2,000 rule is safer | One extra "yes" for slightly-over-budget orders |

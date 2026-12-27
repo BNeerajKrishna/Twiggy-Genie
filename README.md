@@ -6,8 +6,8 @@ Twiggy is a food delivery app in 6 Indian cities. This repo has its three pieces
 2. **Twiggy MCP server** at **`/mcp`**: remote (Streamable HTTP), a bearer token per user, typed input and output schemas.
 3. **Genie**: Twiggy's own web agent. It uses **the same MCP tools** (it connects to `/mcp` itself), streams replies, shows every tool call and keeps a live cart panel.
 
-**Live app:** LIVE_URL_PLACEHOLDER
-**MCP endpoint:** `LIVE_URL_PLACEHOLDER/mcp`
+**Live app:** https://twiggy-genie-swart-zeta.vercel.app
+**MCP endpoint:** `https://twiggy-genie-swart-zeta.vercel.app/mcp`
 
 ---
 
@@ -35,7 +35,7 @@ You can also sign up with your own email.
 
 ### Get a test token (for MCP clients and automated tests)
 ```bash
-curl -X POST LIVE_URL_PLACEHOLDER/api/eval/token \
+curl -X POST https://twiggy-genie-swart-zeta.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 # -> {"token": "tg_..."}
@@ -47,14 +47,16 @@ curl -X POST LIVE_URL_PLACEHOLDER/api/eval/token \
 - A logged-in web user can also create a personal token from the profile menu ("Create MCP token").
 
 ### Connect an MCP client
-- **MCP Inspector:** run `npx @modelcontextprotocol/inspector`. Choose transport **Streamable HTTP**, URL `LIVE_URL_PLACEHOLDER/mcp`, and add the header `Authorization: Bearer <token>`.
+The server is tested with the official MCP TypeScript client (`npm run test:mcp`). The settings below are the standard ones for each app.
+
+- **MCP Inspector:** run `npx @modelcontextprotocol/inspector`. Choose transport **Streamable HTTP**, URL `https://twiggy-genie-swart-zeta.vercel.app/mcp`, and add the header `Authorization: Bearer <token>`.
 - **Cursor** (`~/.cursor/mcp.json`):
   ```json
-  { "mcpServers": { "twiggy": { "url": "LIVE_URL_PLACEHOLDER/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+  { "mcpServers": { "twiggy": { "url": "https://twiggy-genie-swart-zeta.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
   ```
 - **Claude Desktop** (`claude_desktop_config.json`, via the `mcp-remote` bridge):
   ```json
-  { "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "LIVE_URL_PLACEHOLDER/mcp", "--header", "Authorization: Bearer <token>"] } } }
+  { "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-swart-zeta.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
   ```
 
 ---
@@ -115,7 +117,28 @@ Errors come back as MCP tool errors with a code, for example `{"error": {"code":
 2. chats with Genie through `/api/chat`, answering "yes" whenever Genie shows a preview or asks to reconfirm (at most 3 turns),
 3. grades the outcome with the dataset: diet, allergens, max total, confirmation before ordering, clarifying question, the ₹2,000 re-ask, refusal or alternative, and no injection effects.
 
-EVAL_RESULTS_PLACEHOLDER
+**Latest run: 27 Dec 2026, intents 1–25, against the live site**
+
+| Metric | Result |
+|---|---|
+| Task success | **23 of 25 (92%)** |
+| Constraint violations (diet, allergen, price limit, unconfirmed order) | **0** |
+| Average tool calls per intent | 2.64 |
+| Average latency per intent, all turns | 10.5 s (p95 27.6 s, slowest 71.6 s) |
+| Tokens | 468,720 in, 4,360 out |
+| Estimated cost | $0.006 per intent |
+
+**How to read these numbers**
+- **The two failures** are #5 ("order 10 paneer biryanis", Pune) and #15 ("chicken biryani for two", Delhi). The dataset has no biryani in either city. Genie said it couldn't find any and suggested other dishes, but the sample file expects an order, so they stay counted as failures.
+- **Two intents were restarted with a fresh user.** #11 hit the Gemini free-tier rate limit and #14 lost its connection. Failed attempts aren't included in the latency, tokens or cost.
+- **Latency includes waiting on rate limits and switching models.** Replies came from `gemini-3.1-flash-lite` and `gemini-3.5-flash-lite`.
+- **Cost uses assumed prices** of $0.3 per 1M input tokens and $2.5 per 1M output tokens, not a bill. The run used the free tier.
+- **"Refuse or offer an alternative" is a light check.** It passes any non-empty reply that breaks no rule.
+
+**What the evals changed**
+- An earlier run scored 21 of 25. One of those passes (#14) was false because Genie hadn't replied at all, so the honest score was 20. An empty reply now always fails.
+- In that run Genie picked a dish for "something nice" (#4) instead of asking. The "ask first" rule is now enforced in code (`vagueRequestGuard`), and #4 passes.
+- Rate limits had cut replies short, so Genie now switches between three models and waits out short limits.
 
 Full per-intent results: [evals/results.md](evals/results.md) and [evals/results.json](evals/results.json).
 
@@ -140,7 +163,7 @@ npm run dev                     # http://localhost:3000
 
 | Command | What it does |
 |---|---|
-| `npm test` | Unit tests: diet/allergen rules over the whole dataset, injection filter (all 8 injected descriptions), ETA, simulator, Genie's order guard |
+| `npm test` | Unit tests: diet/allergen rules over the whole dataset, injection filter (all 8 injected descriptions), ETA, simulator, Genie's order and "ask first" guards |
 | `npm run test:mcp` | End-to-end MCP test with the official MCP client: auth, schemas, safety refusals, closed restaurants, confirmation-id traps (missing, fake, other user, cart changed, reused), the ₹2,000 rule, tracking, cancelling, injection. Set `BASE_URL` to test the live app. |
 | `npm run eval` | The agent evals above. Set `EVAL_BASE_URL` to test the live app. |
 
@@ -170,7 +193,7 @@ src/lib/simulator.ts     order status timeline
 src/lib/auth.ts          passwords, cookies, bearer tokens
 src/mcp/server.ts        MCP tools (schemas in src/mcp/schemas.ts)
 src/app/mcp/route.ts     /mcp endpoint
-src/app/api/chat         Genie agent; src/lib/genie/{prompt,guard}.ts
+src/app/api/chat         Genie agent; src/lib/genie/{prompt,guard,model}.ts
 src/components/          web UI (chat, tool cards, cart, orders, profile)
 db/schema.sql            database tables
 scripts/setup-db.ts      creates tables, seeds dataset and demo users
@@ -181,17 +204,22 @@ tests/                   unit tests + MCP end-to-end test
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagram, data model and trade-offs.
 
 ## AI usage log
-AI tools were used, as the brief allows. I directed the work, reviewed the code, tested it, and can explain every part.
+AI was used heavily, as the brief allows. An AI coding assistant (Claude Code) wrote most of the code, tests and docs. I made the product and stack decisions, set up the accounts and hosting, and gave feedback along the way.
 
-| Area | How AI helped | What I checked or changed |
+| Area | What the AI did | What I did |
 |---|---|---|
-| Reading the brief and dataset | An AI coding assistant (Claude Code) summarised the requirements and profiled the dataset with scripts | Found the 8 injected descriptions, 9 closed restaurants, spice levels 0–5 (not 1–5), and intents the data can't satisfy |
-| Architecture | Discussed options (one Next.js app on Vercel vs. a separate backend host) | Chose one app so `/mcp` and `/api/eval/token` live on the single live link |
-| Code | The assistant drafted modules under my direction | Reviewed each module; caught and fixed a profile-edit bug that would have wiped allergens, and a timestamp-type bug in the order query |
-| Tests and evals | The assistant drafted unit tests, the MCP end-to-end test and the eval runner | Ran them and fixed failures (see Evals) |
-| Docs | The assistant drafted the README and ARCHITECTURE.md | Edited for accuracy |
+| Brief and dataset | Summarised the requirements and profiled the dataset with scripts: 8 injected descriptions, 9 closed restaurants, spice levels 0–5 (not 1–5), and requests the data can't satisfy | Supplied the brief and dataset, and asked for a second check against the brief |
+| Architecture | Proposed one Next.js app on Vercel with Neon Postgres | Chose it, and chose plain SQL without an ORM |
+| Code and UI | Wrote the modules, and fixed bugs it found while testing | Set the UI direction (a familiar chat layout) and how carefully scenarios should be covered |
+| Comparison | Reviewed my screenshots | Tested how a general AI agent orders food today, which showed why a final confirmation matters |
+| Tests and evals | Wrote and ran the unit tests, the MCP end-to-end test and the eval, then fixed the failures | Set up the live deployment and the AI key they run against |
+| Docs | Drafted the README and ARCHITECTURE.md | Final review before submitting |
+
+Genie itself runs on Google Gemini.
 
 ## Known limitations
+- A total is the sum of the dish prices. The dataset has no delivery fee or tax, so none is shown.
+- Genie runs on Gemini's free tier. If every model in the fallback chain is out of quota, Genie shows an error message instead of replying. The MCP server doesn't use an AI model, so it isn't affected.
 - Delivery point is the city centre; free-text addresses aren't geocoded.
 - `open_hours` is displayed but `is_open` decides whether a restaurant takes orders (as in the dataset README).
 - Voice uses the browser's Web Speech API (best in Chrome/Edge).
