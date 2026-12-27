@@ -8,6 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { rupees, type Order } from "./types";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const STEP_LABELS: Record<string, string> = {
+  PLACED: "Placed",
+  ACCEPTED: "Accepted",
+  PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "On the way",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+};
 const ACTIVE = new Set(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY"]);
 
 export default function OrdersPanel({ refreshKey, onStatusUpdate }: { refreshKey: number; onStatusUpdate: (o: Order) => void }) {
@@ -15,8 +23,11 @@ export default function OrdersPanel({ refreshKey, onStatusUpdate }: { refreshKey
   const sources = useRef(new Map<string, EventSource>());
   const lastStatus = useRef(new Map<string, string>());
   const notify = useRef(onStatusUpdate);
-  notify.current = onStatusUpdate;
+  useEffect(() => {
+    notify.current = onStatusUpdate;
+  }, [onStatusUpdate]);
 
+  // Load the latest orders whenever Genie places or cancels one.
   useEffect(() => {
     let cancelled = false;
     fetch("/api/orders", { cache: "no-store" })
@@ -39,21 +50,30 @@ export default function OrdersPanel({ refreshKey, onStatusUpdate }: { refreshKey
       if (!ACTIVE.has(o.status) || sources.current.has(o.order_id)) continue;
       const es = new EventSource(`/api/orders/stream?id=${encodeURIComponent(o.order_id)}`);
       es.addEventListener("status", (ev) => {
-        const updated: Order = JSON.parse((ev as MessageEvent).data);
+        let updated: Order;
+        try {
+          updated = JSON.parse((ev as MessageEvent).data);
+        } catch {
+          return;
+        }
         setOrders((prev) => prev.map((p) => (p.order_id === updated.order_id ? updated : p)));
         if (lastStatus.current.get(updated.order_id) !== updated.status) {
           lastStatus.current.set(updated.order_id, updated.status);
           notify.current(updated);
         }
       });
-      es.addEventListener("done", () => {
+      const finish = () => {
         es.close();
         sources.current.delete(o.order_id);
-      });
+      };
+      es.addEventListener("done", finish);
+      // The server ends each stream after ~50 s; the browser reconnects on its own.
+      // If the order is already finished by then, "done" closes it for good.
       sources.current.set(o.order_id, es);
     }
   }, [orders]);
 
+  // Close every live stream when the panel goes away.
   useEffect(() => {
     const map = sources.current;
     return () => {
@@ -64,37 +84,49 @@ export default function OrdersPanel({ refreshKey, onStatusUpdate }: { refreshKey
 
   async function cancel(id: string) {
     if (!confirm(`Cancel order ${id}?`)) return;
-    const res = await fetch(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-    const data = await res.json();
-    if (res.ok) setOrders((prev) => prev.map((p) => (p.order_id === id ? data : p)));
-    else alert(data?.error?.message ?? "Couldn't cancel.");
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        setOrders((prev) => prev.map((p) => (p.order_id === id ? data : p)));
+        if (lastStatus.current.get(id) !== data.status) {
+          lastStatus.current.set(id, data.status);
+          notify.current(data);
+        }
+      } else alert(data?.error?.message ?? "This order can't be cancelled.");
+    } catch {
+      alert("The cancel request didn't go through. Check your connection and try again.");
+    }
   }
 
   return (
     <section className="panel">
-      <h2>🛵 Orders</h2>
-      {orders.length === 0 && <p className="muted">No orders yet.</p>}
+      <h2>Orders</h2>
+      {orders.length === 0 && <p className="panel-empty">No orders yet. When Genie places one, you can follow it here live.</p>}
       {orders.slice(0, 5).map((o) => {
         const reached = STEPS.indexOf(o.status);
         return (
-          <div key={o.order_id} className="order">
-            <div className="order-top">
+          <div key={o.order_id} className="order-card">
+            <div className="oc-top">
               <strong>{o.restaurant.name}</strong>
-              <span className={`badge ${o.status.toLowerCase()}`}>{o.status_label}</span>
+              <span className={`status-pill s-${o.status.toLowerCase()}`}>{STEP_LABELS[o.status] ?? o.status_label}</span>
             </div>
-            <div className="muted tiny">
-              {o.order_id} · {o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")} · {rupees(o.total)}
-            </div>
+            <div className="oc-items">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</div>
             {o.status !== "CANCELLED" && (
-              <div className="steps">
+              <ol className="progress" aria-label={`Progress: ${STEP_LABELS[o.status] ?? o.status}, step ${reached + 1} of ${STEPS.length}`}>
                 {STEPS.map((s, i) => (
-                  <div key={s} className={`step ${i <= reached ? "done" : ""}`} title={s} />
+                  <li key={s} className={i <= reached ? "done" : ""} title={STEP_LABELS[s]} aria-hidden="true" />
                 ))}
-              </div>
+              </ol>
             )}
-            {ACTIVE.has(o.status) && <div className="muted tiny">About {o.minutes_remaining} min to go (simulated)</div>}
+            <div className="oc-foot">
+              <span>
+                {o.order_id}, {rupees(o.total)}
+              </span>
+              {ACTIVE.has(o.status) && <span>About {o.minutes_remaining} min to go</span>}
+            </div>
             {o.can_cancel && (
-              <button className="link" onClick={() => cancel(o.order_id)}>
+              <button className="text-btn danger" onClick={() => cancel(o.order_id)}>
                 Cancel order
               </button>
             )}

@@ -1,14 +1,15 @@
 "use client";
 /**
- * Plain English: the live cart on the right side of the screen. It reloads
- * whenever Genie changes the cart, so you always see what will be ordered.
+ * Plain English: the live cart on the right. It reloads whenever Genie changes
+ * the cart, so you always see exactly what would be ordered.
  */
 import { useEffect, useState } from "react";
+import { FoodMark } from "./icons";
 import { rupees, type Cart } from "./types";
 
-const SPICE = ["mild", "low", "medium", "medium-hot", "hot", "very hot"];
+const SPICE = ["Not spicy", "Mild", "Medium", "Spicy", "Hot", "Very hot"];
 
-export default function CartPanel({ refreshKey }: { refreshKey: number }) {
+export default function CartPanel({ refreshKey, onCount }: { refreshKey: number; onCount?: (n: number) => void }) {
   const [cart, setCart] = useState<Cart | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,34 +22,36 @@ export default function CartPanel({ refreshKey }: { refreshKey: number }) {
         if (res.ok) {
           setCart(data);
           setError(null);
-        } else setError(data?.error?.message ?? "Couldn't load the cart.");
+          onCount?.(data.item_count ?? 0);
+        } else setError(data?.error?.message ?? "The cart didn't load. It will retry after Genie's next step.");
       })
-      .catch(() => !cancelled && setError("Couldn't load the cart."));
+      .catch(() => !cancelled && setError("The cart didn't load. Check your connection."));
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, onCount]);
 
   return (
     <section className="panel">
-      <h2>🛒 Your cart</h2>
-      {error && <div className="error small">{error}</div>}
+      <h2>Cart</h2>
+      {error && <div className="panel-error">{error}</div>}
       {!cart || cart.items.length === 0 ? (
-        <p className="muted">Empty. Ask Genie for something tasty!</p>
+        <p className="panel-empty">Nothing here yet. Ask Genie for a dish and it will appear here.</p>
       ) : (
         <>
-          <div className="cart-rest">{cart.restaurant?.name}</div>
+          <div className="cart-restaurant">{cart.restaurant?.name}</div>
           <ul className="cart-items">
             {cart.items.map((i) => (
               <li key={i.dish_id}>
-                <div>
-                  <span className={`dot ${i.veg_type}`} title={i.veg_type} /> {i.name}
-                  <div className="muted tiny">
-                    {i.dish_id} · {SPICE[i.spice_level] ?? i.spice_level} · {rupees(i.unit_price)} each
+                <FoodMark type={i.veg_type} />
+                <div className="ci-main">
+                  <div className="ci-name">{i.name}</div>
+                  <div className="ci-meta">
+                    {SPICE[i.spice_level] ?? `Spice ${i.spice_level}`}, {rupees(i.unit_price)} each
                   </div>
                 </div>
-                <div className="qty">
-                  ×{i.quantity}
+                <div className="ci-right">
+                  <div className="ci-qty">×{i.quantity}</div>
                   <div>{rupees(i.line_total)}</div>
                 </div>
               </li>
@@ -58,13 +61,12 @@ export default function CartPanel({ refreshKey }: { refreshKey: number }) {
             <span>Total</span>
             <strong>{rupees(cart.total)}</strong>
           </div>
-          {cart.eta_minutes !== null && <div className="muted small">Estimated delivery: {cart.eta_minutes} min</div>}
+          {cart.eta_minutes !== null && <div className="cart-eta">Arrives in about {cart.eta_minutes} min</div>}
           {cart.warnings.map((w) => (
-            <div key={w} className="warn small">
+            <div key={w} className="panel-warn">
               {w}
             </div>
           ))}
-          <p className="muted tiny">Genie will show a preview and wait for your “yes” before ordering.</p>
         </>
       )}
     </section>

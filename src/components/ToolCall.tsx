@@ -1,12 +1,15 @@
 "use client";
 /**
- * Plain English: shows each tool Genie used (e.g. "search_restaurants") as a
- * small card in the chat: what it asked for, whether it worked, and a
- * one-line summary of the answer. Click it to see the full details.
+ * Plain English: shows each tool Genie used, like Claude's "used a tool" rows.
+ * A quiet one-line summary ("Searched restaurants: 4 found") that expands to
+ * the full input and output. Two moments get a proper card instead: the order
+ * preview (a receipt you approve) and the placed order.
  */
 import { useState } from "react";
+import { ChevronIcon, FoodMark } from "./icons";
+import { rupees } from "./types";
 
-interface ToolPartLike {
+export interface ToolPartLike {
   toolName: string;
   state: string;
   input?: unknown;
@@ -14,16 +17,31 @@ interface ToolPartLike {
   errorText?: string;
 }
 
-function resultData(output: unknown): { data: Record<string, unknown> | null; error: string | null } {
+const LABELS: Record<string, string> = {
+  get_profile: "Checked your profile",
+  search_restaurants: "Searched restaurants",
+  get_menu: "Opened the menu",
+  add_to_cart: "Added to cart",
+  update_cart_item: "Updated the cart",
+  clear_cart: "Emptied the cart",
+  view_cart: "Checked the cart",
+  preview_order: "Prepared an order preview",
+  place_order: "Placed the order",
+  track_order: "Checked the order status",
+  cancel_order: "Cancelled the order",
+};
+
+/** Reads a tool result (structured data or JSON text) and its error message, if any. */
+export function readToolResult(output: unknown): { data: Record<string, any> | null; error: string | null } {
   if (!output || typeof output !== "object") return { data: null, error: null };
-  const o = output as { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { type: string; text?: string }[] };
+  const o = output as { isError?: boolean; structuredContent?: Record<string, any>; content?: { type: string; text?: string }[] };
   const text = o.content?.find((c) => c.type === "text")?.text ?? "";
   if (o.isError) {
     try {
       const parsed = JSON.parse(text);
       return { data: null, error: parsed?.error?.message ?? text };
     } catch {
-      return { data: null, error: text || "Tool error" };
+      return { data: null, error: text.replace(/^BLOCKED_BY_GENIE:\s*/, "") || "The tool refused this request." };
     }
   }
   if (o.structuredContent) return { data: o.structuredContent, error: null };
@@ -34,61 +52,103 @@ function resultData(output: unknown): { data: Record<string, unknown> | null; er
   }
 }
 
-function summarize(name: string, d: Record<string, unknown>): string {
-  const n = (x: unknown) => (typeof x === "number" ? x : 0);
+function summary(name: string, d: Record<string, any>): string {
   switch (name) {
     case "search_restaurants": {
-      const hidden = (d.hidden_for_your_safety as { count?: number })?.count ?? 0;
-      return `${n(d.total_matching_restaurants)} restaurant(s) found${hidden ? `, ${hidden} unsafe dish(es) hidden` : ""}`;
+      const hidden = d.hidden_for_your_safety?.count ?? 0;
+      const found = d.total_matching_restaurants ?? 0;
+      return `${found} ${found === 1 ? "restaurant" : "restaurants"} found${hidden ? `, ${hidden} unsafe ${hidden === 1 ? "dish" : "dishes"} hidden` : ""}`;
     }
     case "get_menu":
-      return `${(d.dishes as unknown[])?.length ?? 0} safe dishes at ${(d.restaurant as { name?: string })?.name ?? "restaurant"}`;
+      return `${d.restaurant?.name ?? "Restaurant"}: ${d.dishes?.length ?? 0} dishes safe for you`;
     case "add_to_cart":
+      return `${d.added?.name} (now ${d.added?.quantity_in_cart} in cart)`;
     case "update_cart_item":
+      return d.updated?.removed ? `Removed ${d.updated?.name}` : `${d.updated?.name}: quantity ${d.updated?.quantity}`;
     case "clear_cart":
-    case "view_cart": {
-      const cart = (d.cart ?? d) as { item_count?: number; total?: number };
-      return `cart: ${cart.item_count ?? 0} item(s), ₹${cart.total ?? 0}`;
-    }
-    case "preview_order":
-      return `preview ${d.confirmation_id}: ₹${d.total}, ETA ${d.eta_minutes} min${d.needs_reconfirmation ? " (needs 2nd confirmation)" : ""}`;
-    case "place_order":
+      return "Cart is empty";
+    case "view_cart":
+      return `${d.item_count ?? 0} items, ${rupees(d.total ?? 0)}`;
     case "track_order":
     case "cancel_order":
-      return `${d.order_id}: ${d.status}`;
+      return `${d.order_id}: ${d.status_label}`;
     case "get_profile":
-      return `${d.diet}, allergies: ${((d.allergens as string[]) ?? []).join(", ") || "none"}`;
+      return `${d.diet}, allergies: ${(d.allergens ?? []).join(", ") || "none"}`;
     default:
-      return "done";
+      return "";
   }
 }
 
-function argsText(input: unknown): string {
-  if (!input || typeof input !== "object") return "";
-  return Object.entries(input as Record<string, unknown>)
-    .filter(([, v]) => v !== null && v !== undefined && v !== "")
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-    .join(", ");
+function PreviewCard({ d }: { d: Record<string, any> }) {
+  return (
+    <div className="receipt">
+      <div className="receipt-head">
+        <div>
+          <div className="receipt-title">Order preview</div>
+          <div className="receipt-sub">{d.restaurant?.name}</div>
+        </div>
+        <div className="receipt-eta">
+          <strong>{d.eta_minutes} min</strong>
+          <span>delivery</span>
+        </div>
+      </div>
+      <ul className="receipt-items">
+        {(d.items ?? []).map((i: any) => (
+          <li key={i.dish_id}>
+            <FoodMark type={i.veg_type} />
+            <span className="ri-name">
+              {i.quantity} × {i.name}
+            </span>
+            <span className="ri-price">{rupees(i.line_total)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="receipt-total">
+        <span>Total</span>
+        <strong>{rupees(d.total ?? 0)}</strong>
+      </div>
+      <div className="receipt-foot">Delivering to {d.delivery_address}</div>
+      {d.needs_reconfirmation && <div className="receipt-flag">This order needs a second confirmation: {(d.reconfirmation_reasons ?? []).join(" and ")}.</div>}
+    </div>
+  );
+}
+
+function PlacedCard({ d }: { d: Record<string, any> }) {
+  return (
+    <div className="placed">
+      <div className="placed-title">Order placed</div>
+      <div>
+        {d.restaurant?.name}, {rupees(d.total ?? 0)}, arriving in about {d.eta_minutes} min
+      </div>
+      <div className="placed-id">Order {d.order_id}</div>
+    </div>
+  );
 }
 
 export default function ToolCall({ part }: { part: ToolPartLike }) {
   const [open, setOpen] = useState(false);
   const running = part.state === "input-streaming" || part.state === "input-available";
-  const { data, error } = part.state === "output-available" ? resultData(part.output) : { data: null, error: part.errorText ?? null };
-  const failed = part.state === "output-error" || !!error;
-  const status = running ? "running" : failed ? "blocked" : "ok";
+  const { data, error } = part.state === "output-available" ? readToolResult(part.output) : { data: null, error: part.state === "output-error" ? part.errorText ?? "Tool failed" : null };
+  const failed = !!error;
+  const label = LABELS[part.toolName] ?? part.toolName;
 
   return (
-    <div className={`tool tool-${status}`}>
-      <button className="tool-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="tool-icon">{running ? "⏳" : failed ? "⛔" : "🔧"}</span>
-        <span className="tool-name">{part.toolName}</span>
-        <span className="tool-args">{argsText(part.input)}</span>
-        <span className="tool-sum">{running ? "working…" : failed ? error : data ? summarize(part.toolName, data) : ""}</span>
+    <div className={`tool ${running ? "is-running" : failed ? "is-blocked" : "is-done"}`}>
+      <button type="button" className="tool-row" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className={`tool-dot ${running ? "pulse" : ""}`} aria-hidden="true" />
+        <span className="tool-label">{running ? `${label}…` : failed ? `${label}: not allowed` : label}</span>
+        {!running && !failed && data && <span className="tool-summary">{summary(part.toolName, data)}</span>}
+        {failed && <span className="tool-summary">{error}</span>}
+        <ChevronIcon open={open} />
       </button>
       {open && (
-        <pre className="tool-body">{JSON.stringify({ input: part.input, output: data ?? error ?? part.output }, null, 2)}</pre>
+        <div className="tool-detail">
+          <div className="tool-raw-name">{part.toolName}</div>
+          <pre>{JSON.stringify({ input: part.input ?? {}, output: data ?? error ?? null }, null, 2)}</pre>
+        </div>
       )}
+      {part.toolName === "preview_order" && data && <PreviewCard d={data} />}
+      {part.toolName === "place_order" && data && <PlacedCard d={data} />}
     </div>
   );
 }

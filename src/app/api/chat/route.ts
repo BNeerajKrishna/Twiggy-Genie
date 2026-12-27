@@ -77,10 +77,16 @@ export async function POST(req: Request) {
     const client = mcp;
     const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
     const modelId = GENIE_MODEL();
+    // ignoreIncompleteToolCalls: if a reply was stopped half-way through a tool step,
+    // that unfinished step is skipped instead of confusing the model.
+    // Empty turns (e.g. a reply stopped before any text) are dropped too.
+    const modelMessages = (await convertToModelMessages(trimHistory(messages), { tools, ignoreIncompleteToolCalls: true })).filter(
+      (m) => (typeof m.content === "string" ? m.content.trim().length > 0 : m.content.length > 0),
+    );
     const result = streamText({
       model: google(modelId),
       system: buildSystemPrompt(user, usuals),
-      messages: await convertToModelMessages(trimHistory(messages), { tools }),
+      messages: modelMessages,
       tools,
       stopWhen: stepCountIs(10),
       temperature: 0.2,
