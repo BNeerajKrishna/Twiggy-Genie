@@ -166,7 +166,9 @@ async function main() {
 
   // --- cart conflict ---
   await call(a, "add_to_cart", { dish_id: "D0001" });
-  const otherRest = await findDish(a, "R002", () => true);
+  // pick a dish that is SAFE for this veg + peanut-allergy user, so the only reason to refuse is the other restaurant
+  const otherRest = await findDish(a, "R002", (x) => x.veg_type === "veg" && !x.allergens.includes("peanut"));
+  check("found a safe dish at R002 for the conflict test", !!otherRest);
   if (otherRest) {
     const conflict = await call(a, "add_to_cart", { dish_id: otherRest });
     check("can't mix restaurants in one cart", !conflict.ok && conflict.errCode === "CART_CONFLICT");

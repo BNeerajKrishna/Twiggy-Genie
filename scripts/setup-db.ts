@@ -5,6 +5,7 @@
  *  3. Creates three demo accounts (listed in the README) so anyone can try the app.
  * Running it again updates the data in place; it never creates duplicates.
  */
+import "./dns-fallback.mjs"; // local only: works around providers that block *.neon.tech lookups
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";

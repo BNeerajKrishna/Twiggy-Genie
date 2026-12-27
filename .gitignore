@@ -25,3 +25,6 @@ AGENTS.md
 
 # raw eval transcripts (the summary in evals/results.md is committed)
 evals/runs/
+
+.env*
+!.env.example
