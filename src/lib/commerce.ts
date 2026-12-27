@@ -582,9 +582,10 @@ export async function placeOrder(user: Profile, confirmationIdInput: string, use
     ), new_order AS (
       INSERT INTO orders (id, user_id, preview_id, restaurant_id, items, total, delivery_address, eta_minutes,
                           placed_at, accepted_at, preparing_at, out_for_delivery_at, delivered_at)
-      SELECT ${orderId}, ${user.id}, claimed.id, claimed.restaurant_id, claimed.items, claimed.total, ${user.address},
-             ${prep + travel}, ${t.placedAt.toISOString()}, ${t.acceptedAt.toISOString()}, ${t.preparingAt.toISOString()},
-             ${t.outForDeliveryAt.toISOString()}, ${t.deliveredAt.toISOString()}
+      SELECT ${orderId}::text, ${user.id}::uuid, claimed.id, claimed.restaurant_id, claimed.items, claimed.total, ${user.address}::text,
+             ${prep + travel}::int, ${t.placedAt.toISOString()}::timestamptz, ${t.acceptedAt.toISOString()}::timestamptz,
+             ${t.preparingAt.toISOString()}::timestamptz, ${t.outForDeliveryAt.toISOString()}::timestamptz,
+             ${t.deliveredAt.toISOString()}::timestamptz
       FROM claimed
       RETURNING id
     ), emptied AS (
