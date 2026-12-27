@@ -220,7 +220,7 @@ Genie itself runs on Google Gemini.
 
 ## Known limitations
 - A total is the sum of the dish prices. The dataset has no delivery fee or tax, so none is shown.
-- Genie runs on Gemini's free tier. If every model in the fallback chain is out of quota, Genie shows an error message instead of replying. The MCP server doesn't use an AI model, so it isn't affected.
+- Genie depends on a Gemini API key with limited credit. If every model in the fallback chain is out of quota, Genie shows an error message instead of replying. The MCP server doesn't use an AI model, so it isn't affected.
 - Delivery point is the city centre; free-text addresses aren't geocoded.
 - `open_hours` is displayed but `is_open` decides whether a restaurant takes orders (as in the dataset README).
 - Voice uses the browser's Web Speech API (best in Chrome/Edge).
