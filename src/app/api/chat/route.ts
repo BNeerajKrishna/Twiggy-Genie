@@ -13,7 +13,7 @@ import { z } from "zod";
 import { mintInternalMcpToken } from "@/lib/auth";
 import { getUsuals } from "@/lib/commerce";
 import { AppError } from "@/lib/errors";
-import { placeOrderGuard, type ChatMessage } from "@/lib/genie/guard";
+import { placeOrderGuard, vagueRequestGuard, type ChatMessage } from "@/lib/genie/guard";
 import { createGenieModel } from "@/lib/genie/model";
 import { buildSystemPrompt } from "@/lib/genie/prompt";
 import { errorResponse, parseBody, requireUser } from "@/lib/http";
@@ -73,6 +73,17 @@ export async function POST(req: Request) {
       }) as typeof place.execute;
     }
 
+    // Code-level "ask, don't guess" rule: a vague first message can't fill the cart.
+    const add = tools.add_to_cart;
+    if (add?.execute) {
+      const originalAdd = add.execute.bind(add);
+      add.execute = (async (input: unknown, options: Parameters<typeof originalAdd>[1]) => {
+        const blocked = vagueRequestGuard(messages as unknown as ChatMessage[]);
+        if (blocked) return { isError: true, content: [{ type: "text", text: blocked }] };
+        return originalAdd(input as never, options);
+      }) as typeof add.execute;
+    }
+
     const client = mcp;
     // Gemini with automatic backup models (see model.ts).
     const genie = createGenieModel(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
@@ -88,6 +99,7 @@ export async function POST(req: Request) {
       messages: modelMessages,
       tools,
       stopWhen: stepCountIs(10),
+      maxRetries: 0, // model.ts already retries across models and waits out short limits
       // No temperature override: Google advises keeping Gemini 3 at its default.
       onFinish: async () => {
         await client.close().catch(() => {});

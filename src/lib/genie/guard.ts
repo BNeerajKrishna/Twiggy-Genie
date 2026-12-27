@@ -116,3 +116,32 @@ export function placeOrderGuard(messages: ChatMessage[], input: { confirmation_i
   }
   return null;
 }
+
+/**
+ * Words that say "I want food" without saying WHAT food. A request made only of
+ * these ("something nice", "I'm hungry", "kuch accha khana hai") is vague.
+ */
+const FILLER = new Set(
+  (
+    "a an the i im am is me my we us you for to of and so very really just now today tonight right please pls plz hi hey hello genie " +
+    "want wanna need like would could can get give bring send order buy have eat eating feel feeling find show suggest recommend " +
+    "some something anything any thing food meal dish hungry starving nice good great best tasty yummy delicious amazing " +
+    "kuch kuchh accha acha achha khana khaana khane khilao bhook bhookh lagi lag rahi hai hain mujhe muje mera chahiye do dedo mangwa mangao"
+  ).split(" "),
+);
+
+/** True when the message asks for food but gives no dish, cuisine, taste, limit or restaurant. */
+export function isVagueRequest(text: string): boolean {
+  const words = text.toLowerCase().replace(/['\u2019]/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => FILLER.has(w));
+}
+
+/**
+ * The "ask, don't guess" rule in code: on a vague FIRST message, Genie may not
+ * fill the cart. Once the user has answered anything, Genie may act.
+ */
+export function vagueRequestGuard(messages: ChatMessage[]): string | null {
+  const fromUser = messages.filter((m) => m.role === "user");
+  if (fromUser.length !== 1 || !isVagueRequest(messageText(fromUser[0]))) return null;
+  return "BLOCKED_BY_GENIE: The user hasn't said what food they want. Do not add anything to the cart. Ask exactly one short question (for example: which cuisine, or something spicy or light?) and wait for the answer.";
+}

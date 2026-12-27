@@ -150,7 +150,7 @@ npm run dev                     # http://localhost:3000
 | `DATABASE_URL` | yes | Neon Postgres connection string (Vercel's Neon integration sets it) |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | yes | Gemini key for Genie (Google AI Studio) |
 | `SESSION_SECRET` | no | Signs login cookies. If unset, a key is derived from `DATABASE_URL`. |
-| `GENIE_MODEL` | no | Gemini model(s) to try first, comma-separated. Built-in fallback order: `gemini-3-flash-preview`, `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite` |
+| `GENIE_MODEL` | no | Gemini model(s) to try first, comma-separated. Built-in fallback order: `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3-flash-preview` |
 | `ORDER_SIM_SPEED` | no | Simulator speed-up (default 10×) |
 
 ### Deploy (Vercel)

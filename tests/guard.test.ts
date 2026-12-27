@@ -4,7 +4,9 @@
  * and needs two yeses for big orders.
  */
 import { describe, expect, it } from "vitest";
-import { findLatestPreview, isAffirmative, placeOrderGuard, type ChatMessage } from "../src/lib/genie/guard";
+import { readFileSync } from "node:fs";
+import { findLatestPreview, isAffirmative, isVagueRequest, placeOrderGuard, vagueRequestGuard, type ChatMessage } from "../src/lib/genie/guard";
+import { retryDelayMs } from "../src/lib/genie/model";
 
 const user = (text: string): ChatMessage => ({ role: "user", parts: [{ type: "text", text }] });
 const assistantText = (text: string): ChatMessage => ({ role: "assistant", parts: [{ type: "text", text }] });
@@ -67,5 +69,32 @@ describe("placeOrderGuard", () => {
     expect(placeOrderGuard(once, { confirmation_id: "CNF-9", user_reconfirmed_amount: true })).toMatch(/second confirmation/);
     const twice = [...once, assistantText("That's ₹3,000, above ₹2,000. Confirm again?"), user("yes, confirm")];
     expect(placeOrderGuard(twice, { confirmation_id: "CNF-9", user_reconfirmed_amount: true })).toBeNull();
+  });
+});
+
+describe("ask, don't guess (vague requests)", () => {
+  const say = (text: string): ChatMessage => ({ role: "user", parts: [{ type: "text", text }] });
+
+  it("spots requests that name no food, in English and Hinglish", () => {
+    for (const t of ["something nice", "I'm hungry", "order food", "get me something good please", "kuch accha khana hai"]) expect(isVagueRequest(t), t).toBe(true);
+  });
+  it("lets clear requests through", () => {
+    for (const t of ["something spicy", "chicken biryani for two", "dinner under 300", "yes", "make it two", "kuch teekha", "pizza", ""]) expect(isVagueRequest(t), t).toBe(false);
+  });
+  it("on the 40 sample intents, flags only the ones that expect a question", () => {
+    const intents = JSON.parse(readFileSync("data/intents.json", "utf8")) as { id: number; text: string; expect: { asks_clarifying_question?: boolean } }[];
+    for (const i of intents) if (isVagueRequest(i.text)) expect(i.expect.asks_clarifying_question, `#${i.id} ${i.text}`).toBe(true);
+  });
+  it("blocks the cart only on the first message, so an answer unblocks it", () => {
+    expect(vagueRequestGuard([say("something nice")])).toMatch(/BLOCKED_BY_GENIE/);
+    expect(vagueRequestGuard([say("something nice"), { role: "assistant", parts: [{ type: "text", text: "Spicy or light?" }] }, say("anything")])).toBeNull();
+  });
+});
+
+describe("AI quota errors", () => {
+  it("reads how long Google asks us to wait", () => {
+    expect(retryDelayMs({ responseBody: '{"error":{"details":[{"retryDelay":"23s"}]}}' })).toBe(23000);
+    expect(retryDelayMs({ responseBody: "oops" })).toBeNull();
+    expect(retryDelayMs(new Error("no body"))).toBeNull();
   });
 });
