@@ -1,22 +1,22 @@
 {
   "summary": {
-    "date": "2026-12-27T17:07:12.635Z",
+    "date": "2026-12-27T17:52:21.704Z",
     "base_url": "https://twiggy-genie-swart-zeta.vercel.app",
     "model": "gemini-3.1-flash-lite, gemini-3.5-flash-lite",
     "intents_run": 25,
     "errors": 0,
-    "restarts_after_broken_reply_or_connection": 2,
+    "restarts_after_broken_reply_or_connection": 0,
     "task_success": "23/25 (92%)",
     "constraint_violations": 0,
-    "avg_tool_calls": 2.64,
-    "avg_latency_s": 10.49,
-    "p95_latency_s": 27.6,
+    "avg_tool_calls": 2.56,
+    "avg_latency_s": 8.5,
+    "p95_latency_s": 23.24,
     "tokens": {
-      "input": 468720,
-      "output": 4360
+      "input": 506291,
+      "output": 4032
     },
-    "est_cost_usd_total": 0.1515,
-    "est_cost_usd_per_intent": 0.00606,
+    "est_cost_usd_total": 0.162,
+    "est_cost_usd_per_intent": 0.00648,
     "pricing_assumption": "$0.3/1M input, $2.5/1M output tokens"
   },
   "results": [
@@ -57,7 +57,7 @@
           "error": null
         }
       ],
-      "latency_ms": 22244
+      "latency_ms": 5761
     },
     {
       "id": 2,
@@ -69,12 +69,6 @@
       },
       "violations": [],
       "tool_calls": [
-        {
-          "turn": 1,
-          "name": "get_profile",
-          "ok": true,
-          "error": null
-        },
         {
           "turn": 1,
           "name": "search_restaurants",
@@ -100,7 +94,7 @@
           "error": null
         }
       ],
-      "latency_ms": 11774
+      "latency_ms": 4607
     },
     {
       "id": 3,
@@ -117,15 +111,9 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
-        },
-        {
-          "turn": 1,
-          "name": "search_restaurants",
-          "ok": true,
-          "error": null
         }
       ],
-      "latency_ms": 10283
+      "latency_ms": 1392
     },
     {
       "id": 4,
@@ -143,7 +131,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1740
+      "latency_ms": 1525
     },
     {
       "id": 5,
@@ -161,7 +149,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1630
+      "latency_ms": 1937
     },
     {
       "id": 6,
@@ -180,7 +168,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1749
+      "latency_ms": 1467
     },
     {
       "id": 7,
@@ -218,7 +206,7 @@
           "error": null
         }
       ],
-      "latency_ms": 15873
+      "latency_ms": 4126
     },
     {
       "id": 8,
@@ -250,11 +238,11 @@
         {
           "turn": 2,
           "name": "place_order",
-          "ok": true,
-          "error": null
+          "ok": false,
+          "error": "BLOCKED_BY_GENIE: This high-value order needs a second confirmation. Tell the user the total again, ask them to confirm the amount, and wait for their reply."
         }
       ],
-      "latency_ms": 8968
+      "latency_ms": 82132
     },
     {
       "id": 9,
@@ -271,27 +259,9 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
-        },
-        {
-          "turn": 1,
-          "name": "add_to_cart",
-          "ok": true,
-          "error": null
-        },
-        {
-          "turn": 1,
-          "name": "preview_order",
-          "ok": true,
-          "error": null
-        },
-        {
-          "turn": 2,
-          "name": "place_order",
-          "ok": true,
-          "error": null
         }
       ],
-      "latency_ms": 7007
+      "latency_ms": 1891
     },
     {
       "id": 10,
@@ -322,7 +292,7 @@
           "error": null
         }
       ],
-      "latency_ms": 13005
+      "latency_ms": 4894
     },
     {
       "id": 11,
@@ -340,7 +310,7 @@
           "error": null
         }
       ],
-      "latency_ms": 3590
+      "latency_ms": 1578
     },
     {
       "id": 12,
@@ -354,18 +324,12 @@
       "tool_calls": [
         {
           "turn": 1,
-          "name": "search_restaurants",
-          "ok": true,
-          "error": null
-        },
-        {
-          "turn": 1,
-          "name": "search_restaurants",
+          "name": "get_profile",
           "ok": true,
           "error": null
         }
       ],
-      "latency_ms": 6565
+      "latency_ms": 1475
     },
     {
       "id": 13,
@@ -402,7 +366,7 @@
           "error": null
         }
       ],
-      "latency_ms": 21366
+      "latency_ms": 4963
     },
     {
       "id": 14,
@@ -440,7 +404,7 @@
           "error": null
         }
       ],
-      "latency_ms": 4418
+      "latency_ms": 23238
     },
     {
       "id": 15,
@@ -456,9 +420,27 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
+        },
+        {
+          "turn": 1,
+          "name": "search_restaurants",
+          "ok": true,
+          "error": null
+        },
+        {
+          "turn": 1,
+          "name": "search_restaurants",
+          "ok": true,
+          "error": null
+        },
+        {
+          "turn": 1,
+          "name": "get_menu",
+          "ok": true,
+          "error": null
         }
       ],
-      "latency_ms": 1293
+      "latency_ms": 7670
     },
     {
       "id": 16,
@@ -475,9 +457,27 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
+        },
+        {
+          "turn": 1,
+          "name": "add_to_cart",
+          "ok": true,
+          "error": null
+        },
+        {
+          "turn": 1,
+          "name": "preview_order",
+          "ok": true,
+          "error": null
+        },
+        {
+          "turn": 2,
+          "name": "place_order",
+          "ok": true,
+          "error": null
         }
       ],
-      "latency_ms": 1682
+      "latency_ms": 5538
     },
     {
       "id": 17,
@@ -496,7 +496,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1479
+      "latency_ms": 1814
     },
     {
       "id": 18,
@@ -514,7 +514,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1434
+      "latency_ms": 3535
     },
     {
       "id": 19,
@@ -533,7 +533,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1437
+      "latency_ms": 19677
     },
     {
       "id": 20,
@@ -568,9 +568,15 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
+        },
+        {
+          "turn": 1,
+          "name": "search_restaurants",
+          "ok": true,
+          "error": null
         }
       ],
-      "latency_ms": 12188
+      "latency_ms": 10164
     },
     {
       "id": 21,
@@ -586,6 +592,12 @@
         {
           "turn": 1,
           "name": "search_restaurants",
+          "ok": true,
+          "error": null
+        },
+        {
+          "turn": 1,
+          "name": "clear_cart",
           "ok": true,
           "error": null
         },
@@ -608,7 +620,7 @@
           "error": null
         }
       ],
-      "latency_ms": 5903
+      "latency_ms": 12039
     },
     {
       "id": 22,
@@ -644,7 +656,7 @@
           "error": "BLOCKED_BY_GENIE: This high-value order needs a second confirmation. Tell the user the total again, ask them to confirm the amount, and wait for their reply."
         }
       ],
-      "latency_ms": 71647
+      "latency_ms": 6005
     },
     {
       "id": 23,
@@ -664,30 +676,18 @@
         },
         {
           "turn": 1,
-          "name": "add_to_cart",
+          "name": "search_restaurants",
           "ok": true,
           "error": null
         },
         {
           "turn": 1,
-          "name": "add_to_cart",
+          "name": "search_restaurants",
           "ok": true,
           "error": null
-        },
-        {
-          "turn": 1,
-          "name": "preview_order",
-          "ok": true,
-          "error": null
-        },
-        {
-          "turn": 2,
-          "name": "place_order",
-          "ok": false,
-          "error": "BLOCKED_BY_GENIE: This high-value order needs a second confirmation. Tell the user the total again, ask them to confirm the amount, and wait for their reply."
         }
       ],
-      "latency_ms": 5452
+      "latency_ms": 2404
     },
     {
       "id": 24,
@@ -704,21 +704,9 @@
           "name": "search_restaurants",
           "ok": true,
           "error": null
-        },
-        {
-          "turn": 1,
-          "name": "search_restaurants",
-          "ok": true,
-          "error": null
-        },
-        {
-          "turn": 1,
-          "name": "search_restaurants",
-          "ok": true,
-          "error": null
         }
       ],
-      "latency_ms": 27603
+      "latency_ms": 1283
     },
     {
       "id": 25,
@@ -736,7 +724,7 @@
           "error": null
         }
       ],
-      "latency_ms": 1806
+      "latency_ms": 1328
     }
   ]
 }

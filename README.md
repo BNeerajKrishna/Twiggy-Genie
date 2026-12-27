@@ -30,6 +30,7 @@ You can also sign up with your own email.
 - "swap it for something less spicy"
 - "yes"
 - "track my order"
+- "order a veg biryani" (as Meera, who is Jain: Genie asks before switching her diet)
 - "I want prawn curry" (as Arjun)
 - "order 10 chicken biryanis for the office" (as Arjun: triggers the ₹2,000 re-ask)
 
@@ -123,14 +124,14 @@ Errors come back as MCP tool errors with a code, for example `{"error": {"code":
 |---|---|
 | Task success | **23 of 25 (92%)** |
 | Constraint violations (diet, allergen, price limit, unconfirmed order) | **0** |
-| Average tool calls per intent | 2.64 |
-| Average latency per intent, all turns | 10.5 s (p95 27.6 s, slowest 71.6 s) |
-| Tokens | 468,720 in, 4,360 out |
-| Estimated cost | $0.006 per intent |
+| Average tool calls per intent | 2.56 |
+| Average latency per intent, all turns | 8.5 s (p95 23.2 s, slowest 82.1 s) |
+| Tokens | 506,291 in, 4,032 out |
+| Estimated cost | $0.0065 per intent |
 
 **How to read these numbers**
 - **The two failures** are #5 ("order 10 paneer biryanis", Pune) and #15 ("chicken biryani for two", Delhi). The dataset has no biryani in either city. Genie said it couldn't find any and suggested other dishes, but the sample file expects an order, so they stay counted as failures.
-- **Two intents were restarted with a fresh user.** #11 hit the Gemini free-tier rate limit and #14 lost its connection. Failed attempts aren't included in the latency, tokens or cost.
+- **No intent needed a restart in this run.** The previous run had the same score with two restarts (one rate limit, one dropped connection). When a restart happens, the failed attempt isn't included in the latency, tokens or cost.
 - **Latency includes waiting on rate limits and switching models.** Replies came from `gemini-3.1-flash-lite` and `gemini-3.5-flash-lite`.
 - **Cost uses assumed prices** of $0.3 per 1M input tokens and $2.5 per 1M output tokens, not a bill. The run used the free tier.
 - **"Refuse or offer an alternative" is a light check.** It passes any non-empty reply that breaks no rule.
