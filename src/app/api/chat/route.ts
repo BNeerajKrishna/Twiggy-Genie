@@ -8,15 +8,17 @@
  *    including every tool call, back to the browser as it happens.
  */
 import { createMCPClient } from "@ai-sdk/mcp";
-import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage } from "ai";
 import { z } from "zod";
 import { mintInternalMcpToken } from "@/lib/auth";
 import { getUsuals } from "@/lib/commerce";
 import { AppError } from "@/lib/errors";
-import { placeOrderGuard, vagueRequestGuard, type ChatMessage } from "@/lib/genie/guard";
+import { dietChangeGuard, placeOrderGuard, vagueRequestGuard, type ChatMessage } from "@/lib/genie/guard";
 import { createGenieModel } from "@/lib/genie/model";
 import { buildSystemPrompt } from "@/lib/genie/prompt";
 import { errorResponse, parseBody, requireUser } from "@/lib/http";
+import { DIET_LABELS } from "@/lib/rules";
+import { updateProfile } from "@/lib/users";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,10 +62,33 @@ export async function POST(req: Request) {
       clientName: "genie-web",
       protocolVersionDiscovery: false,
     });
-    const tools = await mcp.tools();
+    const mcpTools = await mcp.tools();
+
+    // Two extra tools that exist only in Genie's own chat (not on /mcp): ask about a
+    // diet change, then save it after the user's yes. The lock is dietChangeGuard.
+    const dietInput = z.object({ diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]) });
+    const ok = (data: Record<string, unknown>) => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data });
+    const tools = {
+      ...mcpTools,
+      ask_diet_change: tool({
+        description: "Propose switching the user's saved diet, when they ask for food their diet doesn't allow. Changes nothing. Ask the user afterwards and stop.",
+        inputSchema: dietInput,
+        execute: async ({ diet }) => ok({ current_diet: user.diet, proposed_diet: diet, note: `Ask: switch your saved diet to ${DIET_LABELS[diet]}? Then wait for yes.` }),
+      }),
+      change_diet: tool({
+        description: "Save the diet the user just agreed to. Works only right after ask_diet_change and the user's yes.",
+        inputSchema: dietInput,
+        execute: async ({ diet }) => {
+          const blocked = dietChangeGuard(messages as unknown as ChatMessage[], diet);
+          if (blocked) return { isError: true, content: [{ type: "text", text: blocked }] };
+          const updated = await updateProfile(user.id, { diet, allergens: undefined }); // undefined = keep the saved allergies
+          return ok({ diet: updated.diet, allergens: updated.allergens, note: "Saved. This diet replaces the one in your instructions. Allergies still apply. Continue with the food the user asked for." });
+        },
+      }),
+    };
 
     // Code-level lock on ordering (see guard.ts).
-    const place = tools.place_order;
+    const place = mcpTools.place_order;
     if (place?.execute) {
       const originalExecute = place.execute.bind(place);
       place.execute = (async (input: unknown, options: Parameters<typeof originalExecute>[1]) => {
@@ -74,7 +99,7 @@ export async function POST(req: Request) {
     }
 
     // Code-level "ask, don't guess" rule: a vague first message can't fill the cart.
-    const add = tools.add_to_cart;
+    const add = mcpTools.add_to_cart;
     if (add?.execute) {
       const originalAdd = add.execute.bind(add);
       add.execute = (async (input: unknown, options: Parameters<typeof originalAdd>[1]) => {

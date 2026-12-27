@@ -91,6 +91,29 @@ export function findLatestPreview(messages: ChatMessage[], beforeIndex = message
   return null;
 }
 
+/** The diet Genie asked about in this message (ask_diet_change), or null. */
+export function askedDiet(m: ChatMessage | undefined): string | null {
+  if (m?.role !== "assistant") return null;
+  for (const p of m.parts ?? []) {
+    if (toolNameOf(p) !== "ask_diet_change" || p.state !== "output-available") continue;
+    const diet = toolResultData(p.output)?.proposed_diet;
+    if (typeof diet === "string") return diet;
+  }
+  return null;
+}
+
+/**
+ * The diet lock: Genie may change the saved diet only when its LAST message asked
+ * about exactly that diet and the user answered with a clear yes. Allergies have
+ * no such tool: they can only be edited in the profile window.
+ */
+export function dietChangeGuard(messages: ChatMessage[], diet: string): string | null {
+  const last = messages[messages.length - 1];
+  const asked = askedDiet(messages[messages.length - 2]);
+  if (last?.role === "user" && isAffirmative(messageText(last)) && asked === diet) return null;
+  return "BLOCKED_BY_GENIE: The user has not agreed to this diet change. Call ask_diet_change, ask the user, and wait for a clear yes.";
+}
+
 /**
  * Decides whether Genie may call place_order right now.
  * Returns null if allowed, or a message explaining what the model must do instead.
@@ -99,6 +122,9 @@ export function placeOrderGuard(messages: ChatMessage[], input: { confirmation_i
   const last = messages[messages.length - 1];
   if (!last || last.role !== "user" || !isAffirmative(messageText(last))) {
     return "BLOCKED_BY_GENIE: The user has not said yes to an order preview in their latest message. Call preview_order, show the preview, and ask the user to reply yes. Do not place the order yet.";
+  }
+  if (askedDiet(messages[messages.length - 2])) {
+    return "BLOCKED_BY_GENIE: That yes was about the diet change, not an order. Show a new order preview and wait for the user's yes.";
   }
   const preview = findLatestPreview(messages, messages.length - 1);
   if (!preview) {
@@ -109,7 +135,7 @@ export function placeOrderGuard(messages: ChatMessage[], input: { confirmation_i
     return `BLOCKED_BY_GENIE: Use the confirmation_id from the preview the user approved (${preview.confirmationId}).`;
   }
   if (input.user_reconfirmed_amount === true) {
-    const yesCount = messages.slice(preview.index + 1).filter((m) => m.role === "user" && isAffirmative(messageText(m))).length;
+    const yesCount = messages.filter((m, i) => i > preview.index && m.role === "user" && isAffirmative(messageText(m)) && !askedDiet(messages[i - 1])).length;
     if (yesCount < 2) {
       return "BLOCKED_BY_GENIE: This high-value order needs a second confirmation. Tell the user the total again, ask them to confirm the amount, and wait for their reply.";
     }

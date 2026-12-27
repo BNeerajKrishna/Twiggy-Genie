@@ -106,6 +106,8 @@ Claiming the id, inserting the order and emptying the cart happen in **one SQL s
 
 Genie adds a second, conversation-level lock (`src/lib/genie/guard.ts`). `place_order` is blocked unless the user's **latest message is a clear yes** (not "yes but…") and it **follows a preview** with that same confirmation id. For high-value orders the user must have said yes **twice** since the preview. Preview and place can never happen in the same turn.
 
+A diet change uses the same pattern. If only the saved diet blocks a dish, Genie asks whether to switch it (`ask_diet_change`), and `change_diet` works only when the user's next message is a clear yes to that question (`dietChangeGuard`). These two tools exist only in Genie's chat, not on `/mcp`. Allergies can't be changed in the chat at all.
+
 ### How Genie decides to ask versus act
 - **Ask exactly one question** when it can't tell what food is wanted ("something nice", "I'm hungry"), or when the message refers to something that doesn't exist ("make it two" with an empty cart and nothing discussed).
   The vague-request case is also enforced in code: `vagueRequestGuard` in `guard.ts` blocks `add_to_cart` while the only user message contains nothing but filler words. An early eval run showed the prompt alone wasn't enough, because Genie picked a dish for "something nice".

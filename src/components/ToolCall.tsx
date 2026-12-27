@@ -29,6 +29,8 @@ const LABELS: Record<string, string> = {
   place_order: "Placed the order",
   track_order: "Checked the order status",
   cancel_order: "Cancelled the order",
+  ask_diet_change: "Asked about your diet",
+  change_diet: "Updated your diet",
 };
 
 /** Reads a tool result (structured data or JSON text) and its error message, if any. */
@@ -72,6 +74,8 @@ function summary(name: string, d: Record<string, any>): string {
     case "track_order":
     case "cancel_order":
       return `${d.order_id}: ${d.status_label}`;
+    case "change_diet":
+      return `Now ${d.diet}`;
     case "get_profile":
       return `${d.diet}, allergies: ${(d.allergens ?? []).join(", ") || "none"}`;
     default:

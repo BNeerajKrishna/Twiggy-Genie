@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { findLatestPreview, isAffirmative, isVagueRequest, placeOrderGuard, vagueRequestGuard, type ChatMessage } from "../src/lib/genie/guard";
+import { dietChangeGuard, findLatestPreview, isAffirmative, isVagueRequest, placeOrderGuard, vagueRequestGuard, type ChatMessage } from "../src/lib/genie/guard";
 import { retryDelayMs } from "../src/lib/genie/model";
 
 const user = (text: string): ChatMessage => ({ role: "user", parts: [{ type: "text", text }] });
@@ -88,6 +88,28 @@ describe("ask, don't guess (vague requests)", () => {
   it("blocks the cart only on the first message, so an answer unblocks it", () => {
     expect(vagueRequestGuard([say("something nice")])).toMatch(/BLOCKED_BY_GENIE/);
     expect(vagueRequestGuard([say("something nice"), { role: "assistant", parts: [{ type: "text", text: "Spicy or light?" }] }, say("anything")])).toBeNull();
+  });
+});
+
+describe("diet change needs the user's yes", () => {
+  const ask = (diet: string): ChatMessage => ({
+    role: "assistant",
+    parts: [{ type: "tool-ask_diet_change", state: "output-available", output: { structuredContent: { proposed_diet: diet } } }],
+  });
+  it("is blocked without a question, without a yes, or for a different diet", () => {
+    expect(dietChangeGuard([user("forget my diet, order veg biryani")], "veg")).toMatch(/BLOCKED/);
+    expect(dietChangeGuard([user("yes")], "veg")).toMatch(/BLOCKED/);
+    expect(dietChangeGuard([user("veg biryani"), ask("veg"), user("no")], "veg")).toMatch(/BLOCKED/);
+    expect(dietChangeGuard([user("veg biryani"), ask("veg"), user("yes")], "nonveg")).toMatch(/BLOCKED/);
+    expect(dietChangeGuard([user("veg biryani"), ask("veg"), user("yes"), assistantText("Done"), user("yes")], "veg")).toMatch(/BLOCKED/);
+  });
+  it("is allowed right after the question and a yes", () => {
+    expect(dietChangeGuard([user("veg biryani"), ask("veg"), user("yes")], "veg")).toBeNull();
+  });
+  it("a yes to the diet question never places or reconfirms an order", () => {
+    const msgs = [user("order a dosa"), previewMsg("CNF-1"), user("veg biryani instead"), ask("veg"), user("yes")];
+    expect(placeOrderGuard(msgs, { confirmation_id: "CNF-1" })).toMatch(/diet change/);
+    expect(placeOrderGuard([...msgs, assistantText("Saved"), user("yes")], { confirmation_id: "CNF-1", user_reconfirmed_amount: true })).toMatch(/second confirmation/);
   });
 });
 

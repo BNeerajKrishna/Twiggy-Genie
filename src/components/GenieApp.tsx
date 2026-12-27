@@ -125,17 +125,31 @@ export default function GenieApp({
     return { cartKey: cart, orderKey: order };
   }, [messages]);
 
+  // When Genie saves a new diet (after your yes), refresh the profile shown in the sidebar.
+  const dietChanges = useMemo(
+    () => messages.flatMap((m) => m.parts as AnyPart[]).filter((p) => toolNameOf(p) === "change_diet" && p.state === "output-available" && readToolResult(p.output).data).length,
+    [messages],
+  );
+  useEffect(() => {
+    if (!dietChanges) return;
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.profile && onProfileChange(d.profile))
+      .catch(() => {});
+  }, [dietChanges, onProfileChange]);
+
   // Quick replies under the latest preview / reconfirmation request.
   const quickReply = useMemo(() => {
     if (status !== "ready" || !messages.length) return null;
     const last = messages[messages.length - 1];
     if (last.role !== "assistant") return null;
-    let kind: "confirm" | "reconfirm" | null = null;
+    let kind: "confirm" | "reconfirm" | "diet" | null = null;
     let total = 0;
     for (const p of last.parts as AnyPart[]) {
       const name = toolNameOf(p);
       if (p.state !== "output-available") continue;
       const { data, error: err } = readToolResult(p.output);
+      if (name === "ask_diet_change" && data) kind = "diet";
       if (name === "preview_order" && data) {
         kind = "confirm";
         total = Number(data.total);
@@ -373,10 +387,10 @@ export default function GenieApp({
             {quickReply && (
               <div className="quick-replies">
                 <button className="qr-yes" onClick={() => send(quickReply.kind === "reconfirm" ? "yes, I confirm the amount" : "yes")}>
-                  {quickReply.kind === "reconfirm" ? "Yes, I confirm the amount" : `Yes, place the order${quickReply.total ? ` (${rupees(quickReply.total)})` : ""}`}
+                  {quickReply.kind === "diet" ? "Yes, switch my diet" : quickReply.kind === "reconfirm" ? "Yes, I confirm the amount" : `Yes, place the order${quickReply.total ? ` (${rupees(quickReply.total)})` : ""}`}
                 </button>
                 <button className="qr-alt" onClick={() => inputRef.current?.focus()}>
-                  Change something
+                  {quickReply.kind === "diet" ? "Something else" : "Change something"}
                 </button>
               </div>
             )}
