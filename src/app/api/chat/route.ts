@@ -7,7 +7,6 @@
  * 4. Sends the conversation to the AI model (Gemini) and streams the reply,
  *    including every tool call, back to the browser as it happens.
  */
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { z } from "zod";
@@ -15,6 +14,7 @@ import { mintInternalMcpToken } from "@/lib/auth";
 import { getUsuals } from "@/lib/commerce";
 import { AppError } from "@/lib/errors";
 import { placeOrderGuard, type ChatMessage } from "@/lib/genie/guard";
+import { createGenieModel } from "@/lib/genie/model";
 import { buildSystemPrompt } from "@/lib/genie/prompt";
 import { errorResponse, parseBody, requireUser } from "@/lib/http";
 
@@ -23,7 +23,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_HISTORY = 30; // messages sent to the model (keeps cost and latency bounded)
-const GENIE_MODEL = () => process.env.GENIE_MODEL || "gemini-flash-latest";
 
 const bodySchema = z.object({
   messages: z
@@ -75,8 +74,8 @@ export async function POST(req: Request) {
     }
 
     const client = mcp;
-    const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
-    const modelId = GENIE_MODEL();
+    // Gemini with automatic backup models (see model.ts).
+    const genie = createGenieModel(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
     // ignoreIncompleteToolCalls: if a reply was stopped half-way through a tool step,
     // that unfinished step is skipped instead of confusing the model.
     // Empty turns (e.g. a reply stopped before any text) are dropped too.
@@ -84,12 +83,12 @@ export async function POST(req: Request) {
       (m) => (typeof m.content === "string" ? m.content.trim().length > 0 : m.content.length > 0),
     );
     const result = streamText({
-      model: google(modelId),
+      model: genie.model,
       system: buildSystemPrompt(user, usuals),
       messages: modelMessages,
       tools,
       stopWhen: stepCountIs(10),
-      temperature: 0.2,
+      // No temperature override: Google advises keeping Gemini 3 at its default.
       onFinish: async () => {
         await client.close().catch(() => {});
       },
@@ -101,7 +100,8 @@ export async function POST(req: Request) {
 
     return result.toUIMessageStreamResponse({
       messageMetadata: ({ part }) => {
-        if (part.type === "finish") return { model: modelId, usage: part.totalUsage };
+        // Which model(s) actually answered, and the token counts (used by the eval for cost).
+        if (part.type === "finish") return { model: [...new Set(genie.used)].join(",") || genie.primaryId, usage: part.totalUsage };
         return undefined;
       },
       onError: (error) => {

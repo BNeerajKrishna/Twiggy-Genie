@@ -54,7 +54,22 @@ async function handle(req: Request): Promise<Response> {
   }
 }
 
-export { handle as GET, handle as POST, handle as DELETE };
+/**
+ * GET (a long-lived "listen for server updates" stream) and DELETE (end a
+ * session) only make sense for servers that keep sessions. We are stateless,
+ * so, as the MCP spec allows, we answer 405 "not supported" right away.
+ * (Keeping GET open made every connection hang until the 60 s time limit.)
+ */
+function methodNotAllowed(): Response {
+  return withCors(
+    Response.json(
+      { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed: this MCP server is stateless. Use POST." }, id: null },
+      { status: 405, headers: { Allow: "POST, OPTIONS" } },
+    ),
+  );
+}
+
+export { handle as POST, methodNotAllowed as GET, methodNotAllowed as DELETE };
 
 export function OPTIONS() {
   return corsPreflight();
